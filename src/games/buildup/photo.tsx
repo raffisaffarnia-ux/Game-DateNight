@@ -1,6 +1,6 @@
 import { createContext, useContext, useState } from "react";
 import type { Topic } from "./topics";
-import { localPhoto, breakfast } from "./assets";
+import { localPhoto, breakfast, places } from "./assets";
 import { Illustration } from "./illustrations";
 export type PhotoAsset = { src: string; author: string; link: string };
 export const PhotoContext = createContext<Record<string, PhotoAsset>>({});
@@ -40,6 +40,8 @@ export function PhotoCredits() {
   return (
     <details className="bu-credits">
       <summary>Bildnachweise</summary>
+      {places.map(photo => <a key={photo.file} href={photo.page} target="_blank" rel="noreferrer">{photo.author} · Unsplash · {photo.file === "luxury" ? "Raumvisualisierung" : "Foto"}</a>)}
+      <a href="https://unsplash.com/license" target="_blank" rel="noreferrer">Unsplash-Lizenz</a>
       {breakfast.map((photo) => (
         <a key={photo.link} href={photo.link} target="_blank" rel="noreferrer">
           {photo.author} auf Unsplash

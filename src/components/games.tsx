@@ -35,7 +35,7 @@ export function GameCard({
               Play <ArrowRight size={15} />
             </Button>
           ) : (
-            <Link className="button secondary" href={`/games/${game.id}`}>
+            <Link className="button secondary" href={game.href ?? `/games/${game.id}`}>
               Play <ArrowRight size={15} />
             </Link>
           )}

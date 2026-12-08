@@ -91,7 +91,7 @@ test("team snakes pass through each other and share a goal, but self collision e
   s.snakes.b.score = 9;
   s.food = { x: 6, y: 7 };
   const won = tick(s);
-  assert.equal(won.status, "finished");
+  assert.equal(won.status, "playing");
   assert.equal(won.winner, null);
   assert.equal(won.snakes.a.score + won.snakes.b.score, 20);
   s = initialSnake(["a", "b"], 7, "together");
@@ -121,4 +121,20 @@ test("Snake starts gently and speeds up gradually as hearts are collected", () =
   assert.equal(tickIntervalMs(1), 348);
   assert.equal(tickIntervalMs(20), 120);
   assert.equal(tickIntervalMs(100), 120);
+});
+
+import { nextTeamGoal } from "../src/games/snake/engine.ts";
+import { interpolateSnake } from "../src/games/snake/interpolation.ts";
+test("team targets keep increasing and never finish the round", () => {
+ for (const goal of [10,20,30,100]) {
+  const s = initialSnake(["a","b"], 10, "together");
+  s.snakes.a.score=goal-1;s.food={x:6,y:7};
+  const next=tick(s);assert.equal(next.status,"playing");assert.equal(nextTeamGoal(goal),goal+10);
+ }
+});
+test("rendering interpolates between ticks without changing authoritative cells", () => {
+ const from=initialSnake(["a","b"],123), to=tick(from);
+ for (const t of [.1,.25,.5,.75,.9]) assert.equal(interpolateSnake(from,to,t).snakes.a.body[0].x,5+t);
+ assert.equal(from.snakes.a.body[0].x,5);assert.equal(to.snakes.a.body[0].x,6);
+ assert.equal(interpolateSnake(from,{...to,tick:20},.5).snakes.a.body[0].x,6);
 });

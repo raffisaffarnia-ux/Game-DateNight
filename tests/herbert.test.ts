@@ -313,7 +313,7 @@ test("Herbert: authoritative two-player lifecycle, privacy and edge cases", asyn
     assert.equal((await session()).state.caller_correct, false);
   });
   await t.test(
-    "reshuffle preserves top discard and all cards; degenerate empty deck settles safely",
+    "empty deck ends safely without recycling discarded cards",
     async () => {
       await prepared();
       await patch(
@@ -321,8 +321,10 @@ test("Herbert: authoritative two-player lifecycle, privacy and edge cases", asyn
       );
       await act("draw");
       const h = await secret();
-      assert.deepEqual(h.discards, [12]);
-      assert.deepEqual([...h.deck, h.drawn].sort(), [10, 11]);
+      assert.deepEqual(h.discards, [10, 11, 12]);
+      assert.deepEqual(h.deck, []);
+      assert.equal(h.drawn, null);
+      assert.equal(h.phase, "final_slaps");
       await prepared();
       await patch(
         "update private.herbert_games set deck='{}',discards=array[12] where session_id=$1",
@@ -365,7 +367,7 @@ test("Herbert: authoritative two-player lifecycle, privacy and edge cases", asyn
     async () => {
       await prepared();
       await patch(
-        "update private.herbert_games set hands=$2::jsonb,deck=array[4,9,10],discards=array[0],last_slap='{}' where session_id=$1",
+        "update private.herbert_games set hands=$2::jsonb,deck=array[4,9,10,11],discards=array[0],last_slap='{}' where session_id=$1",
         [
           JSON.stringify({
             [users[0]]: [1, 2, 3, 5],
@@ -395,46 +397,28 @@ test("Herbert: authoritative two-player lifecycle, privacy and edge cases", asyn
       assert.equal((await secret()).hands[users[0]].length, 5);
     },
   );
+  await t.test("FERTIG only before drawing on own turn, never during peek or opponent turn", async () => {
+    await as(0); sid = await open("herbert");
+    await assert.rejects(act("call"), /Anfang deines Zuges/);
+    await prepared();
+    await as(1); await assert.rejects(act("call"), /am Zug/);
+    await as(0); await act("draw"); await assert.rejects(act("call"), /Anfang deines Zuges/);
+    await act("discard"); await as(1); await act("call");
+    assert.equal((await session()).state.turn_user, users[0]);
+    await as(0); await act("draw"); await act("discard");
+    assert.equal((await session()).state.phase, "final_slaps");
+  });
   await t.test(
-    "FERTIG is available immediately, off-turn and after drawing",
-    async () => {
-      for (const mode of ["peek", "own-draw", "opponent-draw"]) {
-        await as(0);
-        sid = await open("herbert");
-        if (mode !== "peek") {
-          await act("peek");
-          await act("ready");
-          await as(1);
-          await act("peek");
-          await act("ready");
-          await as(0);
-          await act("draw");
-        }
-        if (mode === "opponent-draw") await as(1);
-        await act("call");
-        const state = (await session()).state;
-        assert.equal(
-          state.caller,
-          mode === "opponent-draw" ? users[1] : users[0],
-        );
-        assert.equal(state.phase, mode === "opponent-draw" ? "drawn" : "turn");
-        await as(mode === "opponent-draw" ? 0 : 1);
-        if (mode === "peek") assert.equal((await act("peek")).peek?.length, 2);
-        if (mode !== "opponent-draw") await act("draw");
-        await act("discard");
-        assert.equal((await session()).state.phase, "final_slaps");
-      }
-    },
-  );
-  await t.test(
-    "ten rounds accumulate exactly once, survive reads, alternate start and finish the series",
+    "five rounds accumulate exactly once, survive reads, alternate start and finish the series",
     async () => {
       await as(0);
       sid = await open("herbert");
-      for (let round = 1; round <= 10; round++) {
+      for (let round = 1; round <= 5; round++) {
         assert.equal((await session()).state.round_no, round);
-        await act("call");
-        await as(1);
+        for (const seat of [0,1]) { await as(seat); await act("peek"); await act("ready"); }
+        const caller = (round - 1) % 2;
+        await as(caller); await act("call");
+        await as(1 - caller);
         await act("draw");
         await act("discard");
         await as(0);
@@ -454,9 +438,9 @@ test("Herbert: authoritative two-player lifecycle, privacy and edge cases", asyn
           [users[1]]: round * 2,
         });
         assert.equal(end.state.history.length, round);
-        assert.equal(end.status, round === 10 ? "finished" : "playing");
+        assert.equal(end.status, round === 5 ? "finished" : "playing");
         assert.deepEqual(end.state.match_winners, [users[0]]);
-        if (round < 10) {
+        if (round < 5) {
           const rev = end.revision,
             id = randomUUID();
           await Promise.all([

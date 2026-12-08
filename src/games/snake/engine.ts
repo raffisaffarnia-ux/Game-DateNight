@@ -3,7 +3,10 @@ export const GRID = 23;
 export const TICK_MS = 360;
 export const MIN_TICK_MS = 120;
 export const SPEED_PER_HEART_MS = 12;
-export const TEAM_GOAL = 20;
+export const TEAM_GOAL = 10;
+export function nextTeamGoal(score: number) {
+  return (Math.floor(score / TEAM_GOAL) + 1) * TEAM_GOAL;
+}
 export function tickIntervalMs(score: number) {
   return Math.max(MIN_TICK_MS, TICK_MS - Math.max(0, Math.floor(score)) * SPEED_PER_HEART_MS);
 }
@@ -153,12 +156,6 @@ export function tick(
   if (living.length < 2) {
     next.status = "finished";
     next.winner = next.mode === "together" ? null : (living[0] ?? null);
-  } else if (
-    next.mode === "together" &&
-    Object.values(next.snakes).reduce((sum, s) => sum + s.score, 0) >= TEAM_GOAL
-  ) {
-    next.status = "finished";
-    next.winner = null;
   } else if (ate) food(next);
   return next;
 }

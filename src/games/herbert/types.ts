@@ -1,3 +1,4 @@
+export const MATCH_ROUNDS = 5;
 export type CardId = number;
 export type Position = number;
 export type HerbertPhase =

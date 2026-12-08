@@ -1,16 +1,17 @@
 import type { GameId } from "../games/shared/types";
 export type GameDefinition = {
-  id: GameId;
+  id: GameId | "buildup";
+  href?: string;
   title: string;
   description: string;
   category: string;
-  art: "cards" | "orbits" | "tiles" | "snake" | "drawing" | "daily" | "bomb" | "moral" | "rank" | "flipper" | "dots" | "herbert";
+  art: "cards" | "orbits" | "tiles" | "snake" | "drawing" | "daily" | "bomb" | "moral" | "rank" | "flipper" | "dots" | "herbert" | "buildup";
   status: "available";
   recommended?: boolean;
   daily?: boolean;
 };
 export const games: GameDefinition[] = [
-  { id: "herbert", title: "Herbert", description: "Zehn Runden. Merken, tauschen, wegklatschen – weniger ist mehr.", category: "Arcade", art: "herbert", status: "available", recommended: true },
+  { id: "herbert", title: "Herbert", description: "Fünf Runden. Merken, tauschen, wegklatschen – weniger ist mehr.", category: "Arcade", art: "herbert", status: "available", recommended: true },
   {
     id: "daily-us",
     title: "Daily Us",
@@ -19,6 +20,7 @@ export const games: GameDefinition[] = [
     art: "daily",
     status: "available", daily: true,
   },
+  { id: "buildup", href: "/games/BuildUp", title: "BuildUp", description: "Gestaltet eure Traumwelten und entdeckt, wie ähnlich eure Ideen sind.", category: "Kreativ", art: "buildup", status: "available" },
   {
     id: "this-or-that",
     title: "This or That",

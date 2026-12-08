@@ -1,6 +1,7 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { GameWheel } from "@/components/game-wheel";
 import { getSupabase, identity } from "@/lib/supabase";
 import { useRoom } from "@/lib/use-room";
 import { useGameState } from "@/lib/use-game-state";
@@ -14,6 +15,9 @@ import { PhotoContext, PhotoCredits } from "./photo";
 import type { BuildState } from "./engine";
 
 function Studio({ id }: { id: string }) {
+  const router = useRouter();
+  const entered = useRef(false);
+  const [showWheel, setShowWheel] = useState(false);
   const {
     room,
     members,
@@ -21,6 +25,7 @@ function Studio({ id }: { id: string }) {
     online,
     error: roomError,
     retry,
+    selectGame,
   } = useRoom(id);
   const {
     snapshot,
@@ -80,6 +85,10 @@ function Studio({ id }: { id: string }) {
   useEffect(() => {
     if (state?.phase !== "end") setConfigure(false);
   }, [state?.phase]);
+  useEffect(() => {
+    if (room?.current_game === "buildup") entered.current = true;
+    else if (room && entered.current) router.replace("/room/" + id + "?library=1");
+  }, [room, id, router]);
   if (!room || loading)
     return (
       <section className="bu-panel">
@@ -111,7 +120,7 @@ function Studio({ id }: { id: string }) {
       {(error || roomError || syncError) && (
         <p role="alert">{error || roomError || syncError}</p>
       )}
-      {!state || state.phase === "setup" || configure ? (
+      {showWheel ? <GameWheel excludeGameId="buildup" onSelect={async game => { await selectGame(game, true); }} /> : !state || state.phase === "setup" || configure ? (
         <Setup
           host={seat === 1}
           connected={online.length === 2}
@@ -128,12 +137,14 @@ function Studio({ id }: { id: string }) {
           history={state.history}
           final={state.phase === "end"}
           ready={
-            state.phase === "end" ? seat !== 1 : state.ready.includes(seat)
+            state.phase === "end" ? !state.wheel_mode && seat !== 1 : state.ready.includes(seat)
           }
           busy={busy}
           names={names}
+          finalLabel={state.wheel_mode ? "Glücksrad weiterdrehen" : undefined}
+          exit={async () => { if (await move("leave")) router.push("/room/" + id + "?library=1"); }}
           next={() =>
-            state.phase === "end" ? setConfigure(true) : void move("next")
+            state.phase === "end" ? state.wheel_mode ? setShowWheel(true) : setConfigure(true) : void move("next")
           }
         />
       ) : (
@@ -200,7 +211,7 @@ export default function BuildUp({
     }
   }
   return (
-    <main id="main" className="bu">
+    <main id="main" className="bu" data-room={!!roomId}>
       {roomId ? (
         <Studio id={roomId} />
       ) : (
