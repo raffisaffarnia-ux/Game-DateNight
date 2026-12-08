@@ -8,23 +8,19 @@ import { getSupabase } from "@/lib/supabase";
 import { GameResults } from "../shared/shell";
 import { useInputChannel } from "../shared/use-input-channel";
 import type { GamePlayer, GameSession, GameViewProps } from "../shared/types";
-import { createFlipperState, serveFlipperBall, stepFlipper, type FlipperInput, type FlipperState } from "./engine";
+import { advancePaddle, BUMPERS, GUIDES, paddle, createFlipperState, serveFlipperBall, stepFlipper, type FlipperInput, type FlipperState } from "./engine";
+import { interpolateFlipper } from "./interpolation";
 
 export function FlipperDuo({ session, players, userId, online, connected, busy, replay }: GameViewProps & { replay: () => void }) {
   const game = useFlipper(session, players, userId, online, connected);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [soundOn, setSoundOn] = useState(false);
   const [clock, setClock] = useState(Date.now());
-  const soundRef = useRef(false);
   const playedEvent = useRef(-1);
   const meIndex = players.findIndex((player) => player.user_id === userId);
   const mySide = meIndex === 0 ? "left" : "right";
   const partner = players.find((player) => player.user_id !== userId);
   const state = game.state;
-
-  useEffect(() => {
-    soundRef.current = soundOn;
-  }, [soundOn]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setClock(Date.now()), 100);
@@ -36,10 +32,11 @@ export function FlipperDuo({ session, players, userId, online, connected, busy, 
     if (!node) return;
     const context = node.getContext("2d");
     if (!context) return;
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let frame = 0;
     const draw = () => {
       const snapshot = game.renderState();
-      drawFlipperTable(context, snapshot);
+      drawFlipperTable(context, snapshot, reducedMotion.matches);
       frame = window.requestAnimationFrame(draw);
     };
     frame = window.requestAnimationFrame(draw);
@@ -55,8 +52,9 @@ export function FlipperDuo({ session, players, userId, online, connected, busy, 
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.repeat) return;
+      if (event.repeat || (event.target instanceof HTMLElement && event.target.closest('input,textarea,select,[contenteditable="true"]'))) return;
       if (event.code === "Space") {
+        if (event.target instanceof HTMLElement && event.target.closest("button")) return;
         event.preventDefault();
         if (game.meta.status === "playing" && state?.ballActive === false) game.serve();
         return;
@@ -98,7 +96,7 @@ export function FlipperDuo({ session, players, userId, online, connected, busy, 
   };
 
   const countdown = game.meta.status === "starting"
-    ? Math.max(0, Math.ceil((Date.parse(game.meta.starts_at || "") - clock + game.offset) / 1000))
+    ? Math.max(0, Math.ceil((Date.parse(game.meta.starts_at || "") - clock - game.offset) / 1000))
     : 0;
   const resultScores = (game.meta.state.scores_by_player || {}) as Record<string, number>;
   const scores = Object.keys(resultScores).length ? resultScores : state?.scores_by_player || {};
@@ -165,24 +163,28 @@ export function FlipperDuo({ session, players, userId, online, connected, busy, 
         {game.error && <div className="flipper-overlay flipper-error" role="alert"><strong>Verbindung unterbrochen</strong><span>{game.error}</span><button onClick={game.retry}>Erneut verbinden</button></div>}
       </div>
       <aside className="flipper-control-panel">
-        <div className="flipper-instructions"><CircleHelp size={17} /><span>Haltet eure Taste gedrückt, wenn der Ball auf euren Flipper zufliegt.</span></div>
-        {!state?.ballActive && <Button className="flipper-launch" disabled={!canControl || !state || remaining === 0} onClick={game.serve}><Play size={17} fill="currentColor" /> Ball starten <kbd>Leertaste</kbd></Button>}
+        <div className="flipper-instructions"><CircleHelp size={17} /><span>Drückt kurz, wenn der Ball euren Flipper erreicht. Loslassen senkt ihn wieder.</span></div>
+        <Button className="flipper-launch" disabled={!canControl || !state || remaining === 0 || state.ballActive} onClick={game.serve}><Play size={17} fill="currentColor" /> {state?.ballActive ? "Ball im Spiel" : "Ball starten"} <kbd>Leertaste</kbd></Button>
         <div className="flipper-controls" aria-label="Flippersteuerung">
           {(["left", "right"] as const).map((side) => {
             const own = side === mySide;
-            const held = side === "left" ? Boolean(state?.leftHeld) : Boolean(state?.rightHeld);
+            const held = own ? game.localHeld : side === "left" ? Boolean(state?.leftHeld) : Boolean(state?.rightHeld);
             const keyLabel = side === "left" ? "A / ←" : "D / →";
             return <button
               key={side}
               type="button"
               className={"flipper-hold " + (side === "left" ? "left" : "right") + (held ? " held" : "") + (own ? " yours" : " partners")}
-              disabled={!own || !canControl || !state?.ballActive}
+              disabled={!own || !canControl || !state}
               aria-label={side === "left" ? "Linken Flipper gedrückt halten" : "Rechten Flipper gedrückt halten"}
               aria-pressed={own && held}
               onPointerDown={(event) => { event.preventDefault(); if (own) { event.currentTarget.setPointerCapture(event.pointerId); game.setFlipper(side, true); } }}
               onPointerUp={() => { if (own) game.setFlipper(side, false); }}
               onPointerCancel={() => { if (own) game.setFlipper(side, false); }}
               onLostPointerCapture={() => { if (own) game.setFlipper(side, false); }}
+              onKeyDown={(event) => { if (event.code === "Space" || event.code === "Enter") { event.preventDefault(); event.stopPropagation(); if (own) game.setFlipper(side, true); } }}
+              onKeyUp={(event) => { if (event.code === "Space" || event.code === "Enter") { event.preventDefault(); event.stopPropagation(); if (own) game.setFlipper(side, false); } }}
+              onBlur={() => { if (own) game.setFlipper(side, false); }}
+              onContextMenu={(event) => event.preventDefault()}
             >
               <span className="flipper-hold-icon">{side === "left" ? "↖" : "↗"}</span>
               <span>{side === mySide ? "Dein Flipper" : (partner?.name || "Partner")}</span>
@@ -191,7 +193,7 @@ export function FlipperDuo({ session, players, userId, online, connected, busy, 
           })}
         </div>
         <p className="flipper-partner-note">{partner?.name || "Dein Partner"} bedient den anderen Flipper.</p>
-        <p className="flipper-event" aria-live="polite">{state?.lastEvent === "lost" ? "Ball verloren · holt euch den nächsten!" : state?.lastEvent === "ramp" ? "Rampe getroffen!" : state?.lastEvent === "bumper" ? "Bumper getroffen!" : state?.lastEvent === "target" ? "Flipper-Treffer!" : "Bumper, Rampen und Ziele bringen Punkte."}</p>
+        <p className="flipper-event" aria-live="polite">{state?.lastEvent === "lost" ? "Ball verloren · holt euch den nächsten!" : state?.lastEvent === "ramp" ? "Rampe getroffen!" : state?.lastEvent === "bumper" ? "Bumper getroffen!" : state?.lastEvent === "flipper" ? "Gut gerettet!" : state?.lastEvent === "target" ? "Ziel getroffen!" : "Bumper, Rampen und Ziele bringen Punkte."}</p>
       </aside>
     </div>
     <div className="flipper-mobile-hint">Links: A / ← · Rechts: D / → · Start: Leertaste</div>
@@ -204,6 +206,9 @@ function useFlipper(session: GameSession, players: GamePlayer[], userId: string,
   const metaRef = useRef(session);
   const [state, setState] = useState<FlipperState | null>(null);
   const stateRef = useRef<FlipperState | null>(null);
+  const previousSnapshot = useRef<FlipperState | null>(null);
+  const visualPaddle = useRef({ lift: 0, time: 0 });
+  const [localHeld, setLocalHeld] = useState(false);
   const inputState = useRef<FlipperInput>({ left: false, right: false });
   const pings = useRef<Record<string, number>>({});
   const sequences = useRef<Record<string, number>>({});
@@ -233,6 +238,12 @@ function useFlipper(session: GameSession, players: GamePlayer[], userId: string,
       sequences.current = {};
       inputState.current = { left: false, right: false };
       finishRequested.current = false;
+      previousSnapshot.current = null;
+      setLocalHeld(false);
+    }
+    if (next.status !== "playing") {
+      inputState.current = { left: false, right: false };
+      setLocalHeld(false);
     }
     metaRef.current = next;
     setMeta(next);
@@ -306,7 +317,7 @@ function useFlipper(session: GameSession, players: GamePlayer[], userId: string,
       if (!expectedSide || message.side !== expectedSide || !Number.isInteger(sequence) || sequence <= (sequences.current[sender] || 0)) return;
       sequences.current[sender] = sequence;
       inputState.current = { ...inputState.current, [expectedSide]: message.held === true };
-    } else if (message.kind === "serve" && typeof message.id === "string" && !seenServes.current.has(message.id)) {
+    } else if (message.kind === "serve" && current.status === "playing" && message.ball === stateRef.current.ballsRemaining && typeof message.id === "string" && !seenServes.current.has(message.id)) {
       seenServes.current.add(message.id);
       stateRef.current = serveFlipperBall(stateRef.current);
       setState(stateRef.current);
@@ -335,6 +346,7 @@ function useFlipper(session: GameSession, players: GamePlayer[], userId: string,
       if (!isFlipperState(candidate)) return;
       const owner = metaRef.current.host_id === userId && metaRef.current.host_client === client;
       if (!owner && (!stateRef.current || candidate.tick > stateRef.current.tick)) {
+        previousSnapshot.current = stateRef.current;
         stateRef.current = candidate;
         lastSnapshotAt.current = performance.now();
         setState(candidate);
@@ -387,6 +399,7 @@ function useFlipper(session: GameSession, players: GamePlayer[], userId: string,
         void control("heartbeat");
       } else {
         inputState.current = { left: false, right: false };
+        setLocalHeld(false);
         const current = metaRef.current;
         if (current.host_id === userId && current.host_client === client && ["starting", "playing"].includes(current.status)) void control("pause");
       }
@@ -445,7 +458,7 @@ function useFlipper(session: GameSession, players: GamePlayer[], userId: string,
         stateRef.current = stepFlipper(stateRef.current!, inputState.current, playerIdsRef.current);
         accumulator -= 1000 / 60;
       }
-      if (now - lastPublish >= 100 && stateRef.current) {
+      if (now - lastPublish >= 50 && stateRef.current) {
         lastPublish = now;
         const snapshot = stateRef.current;
         setState(snapshot);
@@ -468,9 +481,11 @@ function useFlipper(session: GameSession, players: GamePlayer[], userId: string,
 
   const setFlipper = useCallback((side: "left" | "right", held: boolean) => {
     const index = players.findIndex((player) => player.user_id === userId);
-    if ((index === 0 && side !== "left") || (index === 1 && side !== "right")) return;
+    if (index < 0 || (index === 0 && side !== "left") || (index === 1 && side !== "right")) return;
+    if (held && (metaRef.current.status !== "playing" || !inputRef.current.connected)) return;
     if (inputState.current[side] === held) return;
     inputState.current = { ...inputState.current, [side]: held };
+    setLocalHeld(held);
     const current = metaRef.current;
     if (current.status !== "playing" || !inputRef.current.connected) return;
     const sequence = ++outgoingSequence.current;
@@ -481,8 +496,8 @@ function useFlipper(session: GameSession, players: GamePlayer[], userId: string,
 
   const serve = useCallback(() => {
     const current = metaRef.current;
-    if (current.status !== "playing" || !inputRef.current.connected || stateRef.current?.ballActive) return;
-    const message = { kind: "serve", id: crypto.randomUUID(), epoch: current.host_epoch };
+    if (current.status !== "playing" || !inputRef.current.connected || !stateRef.current || stateRef.current.ballActive) return;
+    const message = { kind: "serve", id: crypto.randomUUID(), epoch: current.host_epoch, ball: stateRef.current.ballsRemaining };
     handleMessage(userId, message);
     inputRef.current.send(message);
   }, [handleMessage, userId]);
@@ -491,17 +506,20 @@ function useFlipper(session: GameSession, players: GamePlayer[], userId: string,
     const snapshot = stateRef.current;
     if (!snapshot) return null;
     const isHost = metaRef.current.host_id === userId && metaRef.current.host_client === client;
-    if (isHost || !snapshot.ballActive) return snapshot;
-    const extrapolate = Math.min(0.08, Math.max(0, (performance.now() - lastSnapshotAt.current) / 1000));
-    return { ...snapshot, ball: {
-      ...snapshot.ball,
-      x: snapshot.ball.x + snapshot.ball.vx * extrapolate,
-      y: snapshot.ball.y + snapshot.ball.vy * extrapolate,
-    } };
+    if (isHost || metaRef.current.status !== "playing") return snapshot;
+    const now = performance.now();
+    const before = previousSnapshot.current;
+    const interval = before ? Math.max(16, (snapshot.tick - before.tick) * 1000 / 60) : 50;
+    const rendered = before ? interpolateFlipper(before, snapshot, (now - lastSnapshotAt.current) / interval) : snapshot;
+    const side = playerIdsRef.current[0] === userId ? "left" : "right";
+    const dt = Math.min(.05, Math.max(0, (now - visualPaddle.current.time) / 1000));
+    const lift = advancePaddle(visualPaddle.current.lift, inputState.current[side], dt);
+    visualPaddle.current = { time: now, lift };
+    return { ...rendered, [side === "left" ? "leftLift" : "rightLift"]: lift };
   }, [client, userId]);
 
   return {
-    meta, state, error, inputConnected, ready: connected && inputConnected && online.length >= 2,
+    meta, state, error, inputConnected, localHeld, ready: connected && inputConnected && online.length >= 2,
     offset, renderState, setFlipper, serve,
     retry: () => { setError(""); void control("acquire"); },
   };
@@ -535,7 +553,7 @@ function playArcadeTone(frequency: number, duration: number) {
   } catch { /* Audio is an optional enhancement. */ }
 }
 
-function drawFlipperTable(ctx: CanvasRenderingContext2D, state: FlipperState | null) {
+function drawFlipperTable(ctx: CanvasRenderingContext2D, state: FlipperState | null, reducedMotion: boolean) {
   const w = 480, h = 700;
   ctx.clearRect(0, 0, w, h);
   ctx.fillStyle = "#0d1916";
@@ -562,13 +580,13 @@ function drawFlipperTable(ctx: CanvasRenderingContext2D, state: FlipperState | n
   ctx.font = "bold 12px monospace";
   ctx.textAlign = "center";
   ctx.fillText("DATE NIGHT", 240, 54);
-  const bumpers = [[150, 190, 27], [330, 190, 27], [240, 285, 31], [150, 365, 23], [330, 365, 23]];
-  bumpers.forEach(([x, y, radius], index) => {
+  BUMPERS.forEach(({x, y, radius}, index) => {
     const pulse = state?.lastEvent === "bumper" && state.tick - state.lastHitTick < 20 ? 4 : 0;
     ctx.beginPath();
     ctx.fillStyle = index === 2 ? "#825b44" : "#31554a";
-    ctx.arc(x, y, radius + pulse, 0, Math.PI * 2); ctx.fill();
+    ctx.arc(x, y, radius - 2, 0, Math.PI * 2); ctx.fill();
     ctx.lineWidth = 4; ctx.strokeStyle = index === 2 ? "#e4b66f" : "#81b9a0"; ctx.stroke();
+    if (pulse && !reducedMotion) { ctx.beginPath(); ctx.arc(x,y,radius+pulse,0,Math.PI*2);ctx.lineWidth=1;ctx.stroke(); }
     ctx.beginPath(); ctx.arc(x, y, 7, 0, Math.PI * 2); ctx.fillStyle = "#f0d08b"; ctx.fill();
   });
   ctx.fillStyle = "#c5a66b";
@@ -583,14 +601,15 @@ function drawFlipperTable(ctx: CanvasRenderingContext2D, state: FlipperState | n
     ctx.fillStyle = "#9b5145"; ctx.fillRect(x - 14, 443, 28, 14);
     ctx.fillStyle = "#e8b16b"; ctx.fillRect(x - 5, 446, 10, 8);
   }
-  ctx.fillStyle = "#2c3e35";
-  ctx.fillRect(45, 493, 390, 4);
-  ctx.fillStyle = "#c2a15f";
-  ctx.fillRect(56, 496, 58, 6); ctx.fillRect(366, 496, 58, 6);
-  const leftHeld = state?.leftHeld || false, rightHeld = state?.rightHeld || false;
-  ctx.strokeStyle="#a0aaa0"; ctx.lineWidth=7; ctx.beginPath(); ctx.moveTo(35,500); ctx.lineTo(155,585); ctx.moveTo(445,500); ctx.lineTo(325,585); ctx.stroke();
-  drawFlipper(ctx, 164, 604, 230, leftHeld ? 570 : 630, "#db8273");
-  drawFlipper(ctx, 316, 604, 250, rightHeld ? 570 : 630, "#78bba7");
+  ctx.strokeStyle="#a0aaa0"; ctx.lineWidth=7; ctx.beginPath();
+  for (const [ax,ay,bx,by] of GUIDES) {ctx.moveTo(ax,ay);ctx.lineTo(bx,by);} ctx.stroke();
+  // Shooter lane is separate from the table; its rail matches the collider.
+  ctx.strokeStyle="#b39a61";ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(400,645);ctx.lineTo(400,130);ctx.stroke();
+  ctx.strokeStyle="#365044";ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(430,625);ctx.lineTo(430,150);ctx.quadraticCurveTo(430,95,382,95);ctx.stroke();
+  ctx.fillStyle="#cfb47b";ctx.font="10px monospace";ctx.fillText("START",430,650);
+  const left=paddle("left",state?.leftLift ?? 0),right=paddle("right",state?.rightLift ?? 0);
+  drawFlipper(ctx,left.x,left.y,left.endX,left.endY,"#db8273");
+  drawFlipper(ctx,right.x,right.y,right.endX,right.endY,"#78bba7");
   ctx.fillStyle = "#101c18";
   ctx.fillRect(182, 660, 116, 20);
   ctx.fillStyle = "#745342"; ctx.font = "10px monospace";
@@ -604,7 +623,7 @@ function drawFlipperTable(ctx: CanvasRenderingContext2D, state: FlipperState | n
     ctx.shadowBlur = 0;
     ctx.beginPath(); ctx.arc(state.ball.x - 2, state.ball.y - 2, 2.5, 0, Math.PI * 2); ctx.fillStyle = "#fff9e9"; ctx.fill();
   } else {
-    ctx.beginPath(); ctx.arc(420, 600, 8, 0, Math.PI * 2); ctx.fillStyle = "#d8c79b"; ctx.fill();
+    ctx.beginPath(); ctx.arc(430, 600, 8, 0, Math.PI * 2); ctx.fillStyle = "#d8c79b"; ctx.fill();
   }
 }
 

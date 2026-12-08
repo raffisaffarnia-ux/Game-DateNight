@@ -87,7 +87,7 @@ function Studio({ id }: { id: string }) {
   }, [state?.phase]);
   useEffect(() => {
     if (room?.current_game === "buildup") entered.current = true;
-    else if (room && entered.current) router.replace("/room/" + id + "?library=1");
+    else if (room && (entered.current || room.current_game)) router.replace("/room/" + id + "?library=1");
   }, [room, id, router]);
   if (!room || loading)
     return (
