@@ -247,6 +247,9 @@
 .flipper-stage { min-height:0; height:100%; display:grid; grid-template-columns:minmax(0,1.2fr) minmax(220px,.8fr); gap:clamp(12px,3vw,38px); align-items:center; }
 .flipper-table-frame { position:relative; display:flex; justify-content:center; align-items:center; min-width:0; min-height:0; height:100%; border:1px solid #3b4d40; border-radius:10px; background:radial-gradient(ellipse at 50% 45%,#20382f,#111b17 76%); overflow:hidden; }
 .flipper-canvas { display:block; width:auto; height:min(64dvh,700px); max-width:100%; object-fit:contain; image-rendering:auto; }
+/* Fit the complete table into its grid cell, including the drain on short phones. */
+.flipper-table-frame > .flipper-canvas { width:100%; height:100%; max-height:100%; min-height:0; object-fit:contain; }
+.game-shell[data-game="flipper-duo"] .game-player-list { display:none; }
 .flipper-countdown,.flipper-overlay { position:absolute; inset:0; display:grid; place-content:center; justify-items:center; gap:8px; text-align:center; background:#0d1714d9; color:#f3e7ca; backdrop-filter:blur(3px); }
 .flipper-countdown span { color:#d3b878; font-size:11px; letter-spacing:.2em; font-weight:700; }
 .flipper-countdown strong { color:#fff2c8; font:700 clamp(74px,16vw,145px)/.9 var(--dn-display),monospace; text-shadow:0 0 30px #e4b66f99; }
@@ -348,7 +351,7 @@
   .flipper-hold-icon { font-size:17px; }
   .flipper-hold small { font-size:8px; }
   .flipper-partner-note,.flipper-event { display:none; }
-  .flipper-mobile-hint { display:block; font-size:9px; }
+  .flipper-mobile-hint { display:none; }
   .dots-game { gap:5px; }
   .dots-scoreboard { grid-template-columns:1fr 1fr; gap:5px; }
   .dots-progress { grid-column:1 / -1; grid-template-columns:auto auto; align-items:center; gap:8px; padding:4px 9px; }
@@ -390,3 +393,16 @@
 
 .dots-loading { display:flex; align-items:center; justify-content:center; gap:12px; color:#d8c9a8; }
 .dots-loading svg { color:#d3b16d; }
+
+/* In landscape, controls sit beside the tall table instead of squeezing it flat. */
+@media (max-height:500px) and (min-width:540px) {
+  .flipper-game { gap:3px; }
+  .flipper-stage { grid-template-columns:minmax(0,1fr) minmax(190px,1fr); grid-template-rows:minmax(0,1fr); gap:12px; }
+  .flipper-topline { padding:0 6px; }
+  .flipper-score-center strong { font-size:22px; }
+  .flipper-player-role small { margin-top:2px; }
+  .flipper-control-panel { gap:6px; }
+  .flipper-instructions,.flipper-partner-note,.flipper-event { display:none; }
+  .flipper-launch { min-height:44px; }
+  .flipper-hold { min-height:48px; }
+}
