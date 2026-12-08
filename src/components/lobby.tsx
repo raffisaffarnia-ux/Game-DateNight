@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   ArrowRight,
@@ -57,8 +58,12 @@ export function Lobby({ id }: { id: string }) {
   );
 }
 function LobbyContent({ id }: { id: string }) {
+  const router = useRouter();
   const { room, members, online, userId, error, status, selectGame, retry } =
     useRoom(id);
+  useEffect(() => {
+    if (room?.current_game === "buildup") router.replace("/games/BuildUp?room=" + id);
+  }, [room?.current_game, router, id]);
   const [view, setView] = useState<"lobby" | "library">("lobby");
   const [copied, setCopied] = useState("");
   const [actionError, setActionError] = useState("");
@@ -71,7 +76,9 @@ function LobbyContent({ id }: { id: string }) {
     setOrigin(window.location.origin);
   }, []);
   useEffect(() => {
-    const requested = new URLSearchParams(window.location.search).get("game");
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("library") === "1") setView("library");
+    const requested = params.get("game");
     if (requested && games.some((game) => game.id === requested)) {
       setRequestedGame(requested);
       setView("library");

@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { games } from "../src/lib/games.ts";
-test("registry has twelve unique available games", () => {
-  assert.equal(games.length, 12);
-  assert.equal(new Set(games.map((g) => g.id)).size, 12);
+test("registry has thirteen unique available games", () => {
+  assert.equal(games.length, 13);
+  assert.equal(new Set(games.map((g) => g.id)).size, 13);
   assert.equal(
     games.find((game) => game.id === "flipper-duo")?.category,
     "Arcade",

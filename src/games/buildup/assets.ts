@@ -1,3 +1,40 @@
+export const places = [
+  {
+    "file": "rooftop",
+    "author": "Victor Crespo",
+    "page": "https://unsplash.com/photos/c-4J99zfNwU"
+  },
+  {
+    "file": "home",
+    "author": "Clay Banks",
+    "page": "https://unsplash.com/photos/9FFtnyiV4Dg"
+  },
+  {
+    "file": "forest",
+    "author": "Eliézer Fernandes",
+    "page": "https://unsplash.com/photos/2pMjYtcxNG4"
+  },
+  {
+    "file": "modern",
+    "author": "Clay Banks",
+    "page": "https://unsplash.com/photos/3qaMytIyx0c"
+  },
+  {
+    "file": "cozy",
+    "author": "Kelsey Dody",
+    "page": "https://unsplash.com/photos/mt2QzllH814"
+  },
+  {
+    "file": "minimal",
+    "author": "rawkkim",
+    "page": "https://unsplash.com/photos/4r9OKorlcTk"
+  },
+  {
+    "file": "luxury",
+    "author": "Brian Zajac",
+    "page": "https://unsplash.com/photos/0Etkz8lNLTM"
+  }
+];
 export const destinations = [
   {
     file: "island",
@@ -29,7 +66,7 @@ export const breakfast = [
   },
   {
     file: "eggs",
-    alt: "Spiegeleier mit Kr�utern",
+    alt: "Spiegeleier mit Kräutern",
     author: "Laura Lauch",
     link: "https://unsplash.com/photos/osPCHdpXKxk",
   },
@@ -41,12 +78,15 @@ export const breakfast = [
   },
   {
     file: "muesli",
-    alt: "M�sli mit Joghurt und Erdbeeren",
+    alt: "Müsli mit Joghurt und Erdbeeren",
     author: "Cosmin Ursea",
     link: "https://unsplash.com/photos/4i756gs8rWE",
   },
 ];
 export function localPhoto(topic: string, step: number, option: number) {
+  const scene = step === 0 && topic === "date" ? ["beach", "rooftop", "home", "forest"][option]
+    : step === 0 && topic === "room" ? ["modern", "cozy", "minimal", "luxury"][option] : null;
+  if (scene) return { src: scene === "beach" ? "/games/buildup/travel/island.jpg" : "/games/buildup/places/" + scene + ".jpg", alt: scene };
   if (topic === "sunday" && step === 1) {
     const asset = breakfast[option];
     return asset

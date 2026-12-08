@@ -28,6 +28,16 @@ export function PixelGameCover({ kind }: { kind: GameDefinition["art"] }) {
       <path d="M0 180h400v40H0Z" fill="#101a21" />
       <path d="M0 180h400v4H0Z" fill="#344049" />
       <Stars />
+      {kind === "buildup" && <>
+        <Window />
+        <rect x="48" y="148" width="304" height="12" fill="#957455" />
+        <path d="M64 160h12v40H64ZM324 160h12v40h-12Z" fill="#60483d" />
+        <g className="px-float"><rect x="88" y="80" width="84" height="68" fill="#bda57a" /><rect x="96" y="88" width="68" height="52" fill="#29474a" /><path d="M104 120l16-20 12 12 12-16 12 24Z" fill="#82aa91" /><rect x="144" y="96" width="8" height="8" fill="#dfba78" /></g>
+        <g><path d="M200 148V92l32-28 32 28v56Z" fill="#d3b88a" /><path d="M192 92l40-36 40 36h-12l-28-24-28 24Z" fill="#b77472" /><rect x="224" y="120" width="16" height="28" fill="#29474a" /><rect x="208" y="96" width="12" height="12" fill="#789e9e" /><rect x="244" y="96" width="12" height="12" fill="#789e9e" /></g>
+        <g className="px-steam"><Heart x={276} y={104} scale={.65} color="#d58a83" /></g>
+        <rect x="284" y="140" width="20" height="8" fill="#d3b88a" /><rect x="300" y="132" width="20" height="16" fill="#729e99" />
+        <Candle x={60} y={108} />
+      </>}
 
       {kind === "herbert" && <>
         <rect x="48" y="44" width="304" height="140" fill="#36534a"/><rect x="56" y="52" width="288" height="124" fill="#1e3932"/>

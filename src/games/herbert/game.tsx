@@ -1,4 +1,5 @@
 "use client";
+import { MATCH_ROUNDS } from "./types";
 import { useEffect, useRef, useState } from "react";
 import {
   CircleHelp,
@@ -113,8 +114,15 @@ export function Herbert(p: PlayProps) {
   const [pages, setPages] = useState<Record<string, number>>({});
   const table = useRef<HTMLDivElement>(null);
   const priorEvent = useRef(s.event?.id);
+  const [lastTurnNotice, setLastTurnNotice] = useState(false);
+  useEffect(() => {
+    if (!s.caller) return;
+    setLastTurnNotice(true);
+    const timer = setTimeout(() => setLastTurnNotice(false), 2000);
+    return () => clearTimeout(timer);
+  }, [s.caller]);
   const round = s.round_no ?? 1;
-  const matchOver = s.phase === "finished" && round === 10;
+  const matchOver = s.phase === "finished" && round >= MATCH_ROUNDS;
   const resultWinners = matchOver ? s.match_winners : s.winners;
   const won = s.phase === "finished" && !!resultWinners?.includes(p.userId);
   const pileSource = s.drawn_by ? "drawn" : "discard";
@@ -326,6 +334,9 @@ export function Herbert(p: PlayProps) {
       }
     >
       {won && <Celebration key={round} />}
+      {lastTurnNotice && !finished && <div className="hb-final-notice" role="status" aria-live="assertive">
+        <div><span>FERTIG!</span><strong>Letzter Zug</strong><p>{name(s.turn_user)} spielt noch einmal. Danach werden alle Karten aufgedeckt.</p></div>
+      </div>}
       <div className="hb-toolbar">
         <div>
           <span className="hb-label">
@@ -349,10 +360,10 @@ export function Herbert(p: PlayProps) {
       <aside className="hb-scoreboard" aria-label="Serienwertung">
         <strong>
           Runde {round}
-          <span> / 10</span>
+          <span> / {MATCH_ROUNDS}</span>
         </strong>
         <div className="hb-round-track" aria-hidden="true">
-          {Array.from({ length: 10 }, (_, i) => (
+          {Array.from({ length: MATCH_ROUNDS }, (_, i) => (
             <i
               key={i}
               className={
@@ -515,7 +526,7 @@ export function Herbert(p: PlayProps) {
               <Button
                 secondary
                 className="hb-call"
-                disabled={unavailable}
+                disabled
                 onClick={() => confirm.current?.showModal()}
               >
                 FERTIG!
@@ -550,7 +561,7 @@ export function Herbert(p: PlayProps) {
                 <Button
                   secondary
                   className="hb-call"
-                  disabled={unavailable}
+                  disabled={unavailable || !myTurn || s.phase !== "turn"}
                   onClick={() => confirm.current?.showModal()}
                 >
                   FERTIG!
@@ -595,7 +606,7 @@ export function Herbert(p: PlayProps) {
             erhältst du eine verdeckte Strafkarte vom Nachziehstapel.
           </li>
           <li>
-            Wenige Punkte? Rufe jederzeit „FERTIG!“ – auch direkt am Anfang.
+            Wenige Punkte? Rufe „FERTIG!“, wenn du am Zug bist und noch keine Karte gezogen hast.
             Dein Gegenüber hat noch einen Zug. Danach bleiben zwei Sekunden zum
             Klatschen.
           </li>
@@ -605,7 +616,7 @@ export function Herbert(p: PlayProps) {
           13 · <strong>roter König 0</strong>
         </p>
         <p>
-          Zehn Runden, eine Gesamtwertung. Nach jeder Runde werden eure Punkte
+          Fünf Runden, eine Gesamtwertung. Nach jeder Runde werden eure Punkte
           addiert. Die niedrigste Gesamtsumme gewinnt.
         </p>
         <Button onClick={() => help.current?.close()}>Verstanden</Button>
@@ -615,9 +626,8 @@ export function Herbert(p: PlayProps) {
         <h2>FERTIG!</h2>
         <p>
           Damit beginnt die Schlussrunde. {other?.name} spielt noch genau einen
-          Zug. Eine bereits gezogene Karte deines Gegenübers gehört zu diesem
-          letzten Zug. Deine eigene gezogene Karte wird abgelegt. Danach zählt
-          ihr eure Punkte.
+          Zug. Danach zählt ihr eure Punkte. Der Nachziehstapel enthält pro Runde
+          genau 52 verschiedene Karten; abgelegte Karten werden nicht neu eingemischt.
         </p>
         <div className="hb-actions">
           <Button secondary onClick={() => confirm.current?.close()}>
@@ -627,7 +637,7 @@ export function Herbert(p: PlayProps) {
             onClick={async () => {
               if (await act("call")) confirm.current?.close();
             }}
-            disabled={unavailable}
+            disabled={unavailable || !myTurn || s.phase !== "turn"}
           >
             FERTIG! rufen
           </Button>

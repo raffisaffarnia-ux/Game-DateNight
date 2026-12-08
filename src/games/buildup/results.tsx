@@ -80,6 +80,8 @@ export function Gallery({
   );
 }
 export function Results({
+  finalLabel,
+  exit,
   history,
   names,
   revealAt,
@@ -95,6 +97,8 @@ export function Results({
   ready: boolean;
   busy: boolean;
   next: () => void;
+  finalLabel?: string;
+  exit?: () => void;
 }) {
   const [count, setCount] = useState(final ? 0 : 3);
   useEffect(() => {
@@ -183,10 +187,10 @@ export function Results({
         {ready
           ? "Warte auf dein Gegenüber …"
           : final
-            ? "Neue Partie konfigurieren"
+            ? finalLabel ?? "Neue Partie konfigurieren"
             : "Weiter"}
       </button>
-      {final && <a href="/games">Zur Spieleauswahl</a>}
+      {final && <button onClick={exit}>Zur Spieleauswahl</button>}
     </section>
   );
 }

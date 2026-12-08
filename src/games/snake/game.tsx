@@ -1,12 +1,13 @@
 "use client";
-import { useEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowUp, ArrowDown, ArrowLeft, ArrowRight } from "lucide-react";
 import { Button, Card } from "@/components/ui";
 import { GameResults } from "../shared/shell";
 import type { GameViewProps } from "../shared/types";
 import type { Direction, Position } from "./types";
-import { GRID, initialSnake, TEAM_GOAL, tickIntervalMs } from "./engine";
+import { GRID, initialSnake, TEAM_GOAL, nextTeamGoal } from "./engine";
 import { useSnake } from "./use-snake";
+import { useSmoothSnake } from "./use-smooth-snake";
 const HEART_ROWS = [
   "0011001100",
   "0111111110",
@@ -114,7 +115,7 @@ export function SnakeSetup({
             <span>
               {mode === "versus"
                 ? "Halte länger durch als dein Lieblingsmensch."
-                : `Sammelt ${TEAM_GOAL} Herzen gemeinsam.`}
+                : "Sammelt 10, 20, 30 … Herzen. Jedes Ziel führt zum nächsten."}
             </span>
           </button>
         ))}
@@ -131,10 +132,17 @@ export function SnakeSetup({
 
 export function SnakeGame(props: GameViewProps & { replay: () => void }) {
   const { state, meta, error, turn, countdown } = useSnake(props);
-  const previousState = useRef(state);
+  const paused = meta.status === "paused" || !props.connected || props.online.length < 2;
+  const rendered = useSmoothSnake(state, paused);
+  const [milestone, setMilestone] = useState(0);
+  const total = Object.values(state?.snakes ?? {}).reduce((sum, s) => sum + s.score, 0);
+  const reached = Math.floor(total / TEAM_GOAL) * TEAM_GOAL;
   useEffect(() => {
-    previousState.current = state;
-  }, [state]);
+    if (!reached) return;
+    setMilestone(reached);
+    const timer = setTimeout(() => setMilestone(0), 1800);
+    return () => clearTimeout(timer);
+  }, [reached]);
   const swipe = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => {
     const keys: Record<string, Direction> = {
@@ -163,7 +171,7 @@ export function SnakeGame(props: GameViewProps & { replay: () => void }) {
     return () => window.removeEventListener("keydown", key);
   }, [turn]);
   const shown =
-    state ||
+    rendered ||
     initialSnake(
       props.players.map((p) => p.user_id),
       1,
@@ -180,9 +188,7 @@ export function SnakeGame(props: GameViewProps & { replay: () => void }) {
       <GameResults
         title={
           together
-            ? teamScore >= TEAM_GOAL
-              ? "Gemeinsam geschafft!"
-              : "Ein Team. Noch ein Versuch?"
+            ? "Euer gemeinsamer Highscore"
             : shown.winner
               ? `${props.players.find((p) => p.user_id === shown.winner)?.name} gewinnt!`
               : "Unentschieden!"
@@ -192,7 +198,7 @@ export function SnakeGame(props: GameViewProps & { replay: () => void }) {
         busy={props.busy}
         description={
           together
-            ? `${teamScore} / ${TEAM_GOAL} Herzen gemeinsam gesammelt.`
+            ? `${teamScore} Herzen · ${Math.floor(teamScore / TEAM_GOAL)} Teamziele erreicht.`
             : undefined
         }
       >
@@ -206,8 +212,6 @@ export function SnakeGame(props: GameViewProps & { replay: () => void }) {
         </div>
       </GameResults>
     );
-  const paused =
-    meta.status === "paused" || !props.connected || props.online.length < 2;
   return (
     <Card className="snake-card">
       <div className="snake-mode-label">
@@ -217,10 +221,10 @@ export function SnakeGame(props: GameViewProps & { replay: () => void }) {
       {together && (
         <div className="team-goal">
           <strong>
-            <PixelHeart /> {teamScore} / {TEAM_GOAL} Herzen
+            <PixelHeart /> {teamScore} / {nextTeamGoal(teamScore)} Herzen
           </strong>
           <progress
-            value={teamScore}
+            value={teamScore % TEAM_GOAL}
             max={TEAM_GOAL}
             aria-label="Gemeinsames Herzziel"
           />
@@ -271,7 +275,7 @@ export function SnakeGame(props: GameViewProps & { replay: () => void }) {
       >
         <svg
           viewBox={`0 0 ${GRID} ${GRID}`}
-          style={{ "--snake-step-duration": Math.min(100, tickIntervalMs(teamScore) * .35) + "ms" } as CSSProperties}
+          className="snake-smooth-board"
           role="img"
           aria-label="Gemeinsames Snake-Spielfeld"
         >
@@ -308,15 +312,13 @@ export function SnakeGame(props: GameViewProps & { replay: () => void }) {
             <path d={HEART_HIGHLIGHT} className="snake-heart-highlight" />
             <path d={HEART_GLINT} className="snake-heart-glint" />
           </g>
+          {props.players.map((p, i) => <polyline key={"body-" + p.user_id}
+            points={shown.snakes[p.user_id]?.body.map(point => (point.x + .5) + "," + (point.y + .5)).join(" ")}
+            fill="none" stroke={i === 0 ? "#94cbb4" : "#e4b780"} strokeWidth=".88" strokeLinejoin="round" strokeLinecap="round" />)}
           {props.players.map((p, i) =>
-            shown.snakes[p.user_id]?.body.map((point, j) => {
+            shown.snakes[p.user_id]?.body.slice(0, 1).map((point, j) => {
               const snake = shown.snakes[p.user_id]!;
-              const oldPoint = previousState.current?.snakes[p.user_id]?.body[j];
-              const wrapped =
-                !!oldPoint &&
-                (Math.abs(oldPoint.x - point.x) > GRID / 2 ||
-                  Math.abs(oldPoint.y - point.y) > GRID / 2);
-              const teleport = wrapped;
+              const teleport = false;
               const eyes = j === 0 ? eyesFor(snake.direction) : null;
               const eyeClass = "snake-eye" + (teleport ? " snake-eye-teleport" : "");
               const pupilClass = "snake-pupil" + (teleport ? " snake-eye-teleport" : "");
@@ -344,6 +346,7 @@ export function SnakeGame(props: GameViewProps & { replay: () => void }) {
             }),
           )}
         </svg>
+        {together && milestone > 0 && !paused && <div key={milestone} className="snake-milestone" role="status">♥ {milestone} geschafft!<span>Nächstes Ziel: {milestone + TEAM_GOAL}</span></div>}
         {(paused || countdown > 0 || !state) && (
           <div className="snake-overlay" role="status">
             <strong

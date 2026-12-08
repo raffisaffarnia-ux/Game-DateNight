@@ -50,3 +50,22 @@ API-Schl�ssel n�tig. Quellen und Fotografen der Fr�hst�cksbilder stehen 
 `assets.ts` und in den aufklappbaren Bildnachweisen.
 Alle vier Fr�hst�cksfotos stehen unter der [Unsplash-Lizenz](https://unsplash.com/license).
 Die zus�tzlichen Fotos werden in Auswahl und Ergebnis identisch dargestellt.
+
+
+## Veröffentlichung und Handy-Update (Dezember 2026)
+BuildUp ist im zentralen Katalog und im Glücksrad gelistet. Die bestehende
+Room-Auswahl öffnet beide Geräte in `/games/BuildUp?room=...`; private Antworten
+bleiben im bisherigen BuildUp-Datenmodell. Der Abschluss im Glücksradmodus
+bietet den nächsten Dreh, ohne den Raum zu verlassen.
+
+Die Migration `20261208115142_herbert_five_rounds_buildup_catalog.sql` muss vor
+dem Frontend veröffentlicht werden. Sie ergänzt die Spielauswahl und behält
+die bisherige Prüfung erlaubter Bildquellen bei. Bestehende Spiele delegieren
+unverändert an `open_game`. Herbert verwendet nun fünf Runden, einen nicht
+recycelten 52-Karten-Stapel und FERTIG nur vor dem Ziehen im eigenen Zug.
+
+Lokale Bilder funktionieren ohne API-Schlüssel: zusätzlich enthalten Perfect
+Date und Dream Room je vier bebilderte Orts-/Stiloptionen. Fotografen und
+Originalquellen stehen in `assets.ts` und den Bildnachweisen; die luxuriöse
+Wohnraumoption ist eine lizenzierte Architekturvisualisierung. Bildnachweise
+bleiben in Lobby und Ergebnis zugänglich und überdecken keine Spieltasten.

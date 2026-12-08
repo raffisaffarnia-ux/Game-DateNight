@@ -4,6 +4,7 @@ export type RoundResult = {
   guesses: [number[], number[]] | null;
 };
 export type BuildState = {
+  wheel_mode?: boolean;
   revealed_at?: number;
   photos?: Record<string, { src: string; author: string; link: string }>;
   settings?: {

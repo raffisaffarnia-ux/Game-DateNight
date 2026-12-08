@@ -47,21 +47,28 @@ test("Herbert pops the real discard stack, preserves cards and never expires a t
  }finally{await db.close();}
 });
 
-test("Herbert preserves all 52 distinct physical cards across 90 turns and reshuffles",async()=>{
+test("Herbert preserves all 52 distinct physical cards across a full deck without reusing a discard",async()=>{
  const {db,as,open}=await database();
  try{
   const id=await open("herbert");
   const state=async()=> (await db.query<{revision:number;state:{turn_user:string}}>("select revision,state from public.game_sessions where id=$1",[id])).rows[0];
   const act=async(name:string)=>db.query("select public.herbert_action($1,$2,$3,$4,'{}')",[id,randomUUID(),(await state()).revision,name]);
   for(const seat of [0,1]){await as(seat);await act("peek");await act("ready");}
-  for(let turn=0;turn<90;turn++){
+  const seen = new Set<number>();
+  for(let turn=0;turn<43;turn++){
    await as((await state()).state.turn_user===users[0]?0:1);
-   await act("draw");await act("discard");
+   await act("draw");
+   const drawn = (await db.query<{v:{drawn:number}}>("select public.herbert_view($1) v",[id])).rows[0].v.drawn;
+   assert.equal(seen.has(drawn),false);seen.add(drawn);
+   await act("discard");
    await db.exec("reset role");
    const row=(await db.query<{valid:boolean}>("select private.herbert_deck_is_complete(deck,discards,hands,drawn) valid from private.herbert_games where session_id=$1",[id])).rows[0];
    assert.equal(row.valid,true,`turn ${turn+1}`);
    await as(0);
   }
+  await as((await state()).state.turn_user===users[0]?0:1);
+  await act("draw");
+  assert.equal((await db.query<{phase:string}>("select state->>'phase' phase from public.game_sessions where id=$1",[id])).rows[0].phase,"final_slaps");
  }finally{await db.close();}
 });
 
