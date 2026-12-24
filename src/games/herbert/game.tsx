@@ -111,7 +111,7 @@ export function Herbert(p: PlayProps) {
   const [selectedHand, setSelectedHand] = useState<number | null>(null);
   const [selectedDrawn, setSelectedDrawn] = useState(false);
   const selectedDrawnCard = useRef<CardId | null>(null);
-  const [pages, setPages] = useState<Record<string, number>>({});
+  const [pages, setPages] = useState<Record<string, { page: number; event?: string }>>({});
   const table = useRef<HTMLDivElement>(null);
   const priorEvent = useRef(s.event?.id);
   const [lastTurnNotice, setLastTurnNotice] = useState(false);
@@ -137,6 +137,10 @@ export function Herbert(p: PlayProps) {
     const event = s.event;
     if (!event || priorEvent.current === event.id) return;
     priorEvent.current = event.id;
+    if (event.kind === "penalty" && event.position !== null && event.position >= 4) {
+      const page = Math.floor((event.position - 4) / 2);
+      setPages((prev) => ({ ...prev, [event.actor]: { page, event: event.id } }));
+    }
     setSelectedHand(null);
     setSelectedDrawn(false);
     const root = table.current;
@@ -256,66 +260,85 @@ export function Herbert(p: PlayProps) {
             : name(s.turn_user) + " ist am Zug";
   function grid(id: string, own: boolean) {
     const slots = s.occupied?.[id] ?? [true, true, true, true];
-    const page = Math.min(pages[id] ?? 0, Math.floor((slots.length - 1) / 6));
-    const indices = slots.map((_, i) => i).slice(page * 6, page * 6 + 6);
+    // Keep absolute server indices, including holes. Only the side column pages.
+    const sidePages = Array.from({ length: Math.ceil((slots.length - 4) / 2) }, (_, n) => n)
+      .filter((n) => slots[4 + n * 2] || slots[5 + n * 2]);
+    const penalty = s.event?.actor === id && s.event.kind === "penalty" ? s.event : null;
+    const requested = penalty && penalty.position !== null && pages[id]?.event !== penalty.id
+      ? Math.floor((penalty.position - 4) / 2)
+      : pages[id]?.page;
+    const page = requested !== undefined && sidePages.includes(requested) ? requested : (sidePages.at(-1) ?? 0);
+    const current = sidePages.indexOf(page);
+    function changePage(index: number) {
+      if (own) setSelectedHand(null);
+      setPages((prev) => ({ ...prev, [id]: { page: sidePages[index], event: s.event?.id } }));
+    }
+    function renderSlot(i: number) {
+      const empty = !slots[i];
+      const card = finished
+        ? (s.hands?.[id]?.[i] ?? null)
+        : own && peek && i >= 2 && i < 4
+          ? peek[i - 2]
+          : null;
+      return (
+        <PlayingCard
+          key={round + "-" + i}
+          marker={id + "-" + i}
+          card={card}
+          label={i < 4
+            ? (own ? "Eigene Karte " : "Gegnerische Karte ") + (i + 1)
+            : (own ? "Eigene Zusatzkarte " : "Gegnerische Zusatzkarte ") + (i - 3)}
+          empty={empty}
+          points={finished && card !== null ? s.values[card] : undefined}
+          disabled={
+            unavailable ||
+            !own ||
+            empty ||
+            finished ||
+            !canSlap
+          }
+          selected={own && selectedHand === i}
+          onClick={() => {
+            if (selectedDrawn && canSwap) {
+              setSelectedDrawn(false);
+              setSelectedHand(null);
+              void act("swap", { position: i as Position });
+            } else {
+              setSelectedHand(selectedHand === i ? null : i);
+            }
+          }}
+        />
+      );
+    }
     return (
       <div className="hb-hand-wrap">
-        <div
-          className={"hb-hand " + (slots.length > 4 ? "hb-hand-expanded" : "")}
-          aria-label={own ? "Deine Kartenplätze" : "Karten deines Gegenübers"}
-        >
-          {indices.map((i) => {
-            const empty = s.occupied?.[id]?.[i] === false;
-            const card = finished
-              ? (s.hands?.[id]?.[i] ?? null)
-              : own && peek && i >= 2 && i < 4
-                ? peek[i - 2]
-                : null;
-            return (
-              <PlayingCard
-                key={round + "-" + i}
-                marker={id + "-" + i}
-                card={card}
-                label={(own ? "Eigene Karte " : "Gegnerische Karte ") + (i + 1)}
-                empty={empty}
-                points={finished && card !== null ? s.values[card] : undefined}
-                disabled={
-                  unavailable ||
-                  !own ||
-                  empty ||
-                  finished ||
-                  !canSlap
-                }
-                selected={own && selectedHand === i}
-                onClick={() => {
-                  if (selectedDrawn && canSwap) {
-                    setSelectedDrawn(false);
-                    setSelectedHand(null);
-                    void act("swap", { position: i as Position });
-                  } else {
-                    setSelectedHand(selectedHand === i ? null : i);
-                  }
-                }}
-              />
-            );
-          })}
+        <div className="hb-hand" role="group"
+          aria-label={own ? "Deine Kartenplätze" : "Karten deines Gegenübers"}>
+          {[0, 1, 2, 3].map(renderSlot)}
         </div>
-        {slots.length > 6 && (
+        {sidePages.length > 0 && (
+          <div className="hb-hand hb-extras" role="group"
+            aria-label={own ? "Deine Zusatzkarten" : "Zusatzkarten deines Gegenübers"}>
+            {renderSlot(4 + page * 2)}
+            {slots[5 + page * 2] && renderSlot(5 + page * 2)}
+          </div>
+        )}
+        {sidePages.length > 1 && (
           <div className="hb-hand-pages">
             <button
-              aria-label="Vorherige Karten"
-              disabled={page === 0}
-              onClick={() => setPages({ ...pages, [id]: page - 1 })}
+              aria-label="Vorherige Zusatzkarten"
+              disabled={current === 0}
+              onClick={() => changePage(current - 1)}
             >
               <ChevronLeft size={16} />
             </button>
             <span>
-              {page + 1} / {Math.ceil(slots.length / 6)}
+              {current + 1} / {sidePages.length}
             </span>
             <button
-              aria-label="Weitere Karten"
-              disabled={(page + 1) * 6 >= slots.length}
-              onClick={() => setPages({ ...pages, [id]: page + 1 })}
+              aria-label="Weitere Zusatzkarten"
+              disabled={current === sidePages.length - 1}
+              onClick={() => changePage(current + 1)}
             >
               <ChevronRight size={16} />
             </button>
@@ -603,7 +626,7 @@ export function Herbert(p: PlayProps) {
             Gleicher Rang wie eine offen abgelegte Karte?
             Tippe deine passende Karte und danach die offene Ablage. Sie
             verschwindet aus deiner Hand. Bei falschem Klatschen
-            erhältst du eine verdeckte Strafkarte vom Nachziehstapel.
+            erhältst du rechts neben deinen vier festen Plätzen eine verdeckte Strafkarte.
           </li>
           <li>
             Wenige Punkte? Rufe „FERTIG!“, wenn du am Zug bist und noch keine Karte gezogen hast.
