@@ -235,6 +235,18 @@ test("Herbert: authoritative two-player lifecycle, privacy and edge cases", asyn
       assert.equal(h.hands[users[1]][0], null);
       assert.equal(h.turn_user, users[0]);
       assert.equal(h.discards.length, 3);
+      // A missed slap must never refill the empty main slot, even if a side
+      // slot is already occupied. The event also drives both clients' flight.
+      await patch("update private.herbert_games set last_slap='{}' where session_id=$1");
+      await act("slap", { position: 1, rank: 5 });
+      assert.deepEqual((await secret()).hands[users[0]], [...h.hands[users[0]], h.deck[0]]);
+      assert.equal((await session()).state.event?.position, 5);
+      await as(1);
+      assert.deepEqual((await session()).state.occupied[users[0]], [false, true, true, true, true, true]);
+      await patch("update private.herbert_games set last_slap='{}',hands=jsonb_set(hands,array[$2::text,'4'],'null') where session_id=$1", [users[0]]);
+      await act("slap", { position: 1, rank: 5 });
+      assert.equal((await session()).state.event?.position, 4);
+      assert.deepEqual((await secret()).hands[users[0]], [null, 1, 2, 3, h.deck[1], h.deck[0]]);
       await act("draw");
       await assert.rejects(() => act("swap", { position: 0 }), /belegten/);
       await act("discard");

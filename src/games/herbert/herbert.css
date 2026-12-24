@@ -611,7 +611,7 @@
   }
 }
 
-/* Ten-round match, expandable hands and table-local card flights. */
+/* Match score and table-local card flights. */
 .hb-scoreboard {
   display: flex;
   align-items: center;
@@ -679,10 +679,6 @@
   width: auto;
   aspect-ratio: 5/7;
   grid-template-rows: repeat(2, minmax(0, 1fr));
-}
-.herbert-table .hb-hand-expanded {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  aspect-ratio: 15/14;
 }
 .herbert-table .hb-hand .hb-card {
   min-height: 44px;
@@ -841,9 +837,6 @@
   .herbert-table .hb-hand {
     aspect-ratio: 1;
   }
-  .herbert-table .hb-hand-expanded {
-    aspect-ratio: 1.5;
-  }
   .herbert-table .hb-hand .hb-card {
     height: 44px;
     width: 44px;
@@ -859,10 +852,6 @@
     font-size: 9px;
     padding: 4px 6px;
   }
-  .hb-hand-wrap:has(.hb-hand-pages) {
-    height: 138px;
-    max-height: 138px;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .hb-win-mark {
@@ -873,6 +862,8 @@
 /* Fixed grid tracks keep extra cards from overlapping at narrow widths. */
 .herbert-table .hb-hand-wrap {
   --hb-card-h: clamp(44px, 11cqh, 90px);
+  --hb-card-w: max(44px, calc(var(--hb-card-h) * 0.714));
+  --hb-extra-gap: clamp(14px, 1.5vw, 24px);
   height: auto;
   max-height: none;
   flex: none;
@@ -881,13 +872,25 @@
   height: auto;
   width: auto;
   aspect-ratio: auto;
-  grid-template-columns: repeat(2, max(44px, calc(var(--hb-card-h) * 0.714)));
+  grid-template-columns: repeat(2, var(--hb-card-w));
   grid-template-rows: repeat(2, var(--hb-card-h));
   gap: 6px;
 }
-.herbert-table .hb-hand-expanded {
-  grid-template-columns: repeat(3, max(44px, calc(var(--hb-card-h) * 0.714)));
-  aspect-ratio: auto;
+.herbert-table .hb-extras {
+  position: absolute;
+  top: 0;
+  left: calc(100% + var(--hb-extra-gap));
+  grid-template-columns: var(--hb-card-w);
+}
+.herbert-table .hb-extras::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--hb-extra-gap) / -2);
+  top: 6%;
+  bottom: 6%;
+  width: 1px;
+  background: linear-gradient(transparent, #d6bb8070, transparent);
+  pointer-events: none;
 }
 .herbert-table .hb-hand .hb-card {
   width: 100%;
@@ -924,12 +927,9 @@
   }
 }
 
-.hb-hand-wrap:has(.hb-hand-pages) {
-  padding-right: 46px;
-}
 .hb-hand-pages {
   position: absolute;
-  right: 0;
+  left: calc(100% + var(--hb-extra-gap) + var(--hb-card-w) + 6px);
   top: 50%;
   transform: translateY(-50%);
   height: auto;
@@ -938,6 +938,7 @@
 }
 .hb-hand-pages span {
   line-height: 14px;
+  white-space: nowrap;
 }
 
 .herbert-table[data-slap-target="discard"] [data-card="discard"],
@@ -948,23 +949,26 @@
 }
 
 /* One desktop stage: two large hands, with both piles immediately beside them. */
-@media (min-width: 701px) and (min-height: 551px) {
-  .herbert-table { --hb-desktop-card: clamp(66px, 16cqh, 180px); }
+@media (min-width: 701px) and (min-height: 621px) {
   .herbert-table .hb-board {
-    width: max-content; max-width: 100%; margin: 0 auto;
+    /* Fit four rows, their labels and gaps between the toolbar and controls. */
+    container-type: size;
+    --hb-desktop-card: clamp(44px, min((100cqh - 106px) / 4, 13cqw), 180px);
+    width: 100%; margin: 0 auto;
     grid-template-columns: auto auto;
     grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 12px clamp(28px, 4vw, 72px);
+    gap: 22px clamp(28px, 4vw, 72px);
     justify-content: center; align-content: center;
   }
   .herbert-table .hb-opponent { grid-column: 2; grid-row: 1; }
   .herbert-table .hb-self { grid-column: 2; grid-row: 2; }
   .herbert-table .hb-player {
+    width: max(130px, var(--hb-desktop-card) * 1.428 + 9px);
     flex-direction: column; justify-content: center; gap: 7px; height: auto;
   }
   .herbert-table .hb-player-label {
     width: 100%; max-width: none; flex-direction: row; align-items: center;
-    font-size: 14px;
+    line-height: 18px; font-size: 12px; gap: 5px;
   }
   .herbert-table .hb-hand-wrap { --hb-card-h: var(--hb-desktop-card); }
   .herbert-table .hb-hand { max-height: none; min-height: 0; gap: 9px; }
@@ -973,18 +977,18 @@
     gap: 18px; height: auto; max-width: none; align-items: center;
   }
   .herbert-table .hb-stack {
-    width: calc(var(--hb-desktop-card) * .714); height: auto;
+    min-width: 48px; width: calc(var(--hb-desktop-card) * .714); height: auto;
     max-height: none; aspect-ratio: auto;
   }
   .herbert-table .hb-stack .hb-card {
     width: 100%; height: var(--hb-desktop-card); margin: 0;
   }
-  .herbert-table .hb-stack > span { font-size: 12px; margin-top: 10px; }
+  .herbert-table .hb-stack > span { font-size: clamp(9px, 1.8cqh, 12px); margin-top: 10px; }
   .herbert-table .hb-controls {
-    width: min(100%, 850px); margin: 0 auto; flex-direction: column; gap: 10px;
+    min-height: 74px; width: min(100%, 850px); margin: 0 auto; flex-direction: column; gap: 10px;
     align-items: stretch;
   }
-  .herbert-table .hb-controls > p { max-width: none; text-align: center; margin: 0; }
+  .herbert-table .hb-controls > p { line-height: 18px; max-width: none; text-align: center; margin: 0; }
   .herbert-table .hb-actions { flex: none; width: 100%; justify-content: center; gap: 40px; }
   .herbert-table .hb-actions .hb-call { margin-left: 0 !important; }
   .herbert-table .hb-controls > .button { align-self: center; }
@@ -1009,12 +1013,9 @@
 .herbert-table .hb-dialog { position:fixed; inset:0; margin:auto; }
 .herbert-table .can-draw .hb-card { box-shadow:0 0 0 2px #b9ca8d44,0 0 24px #b9ca8d25; border-radius:9px; }
 .herbert-table .can-draw .hb-card:hover { filter:brightness(1.2); box-shadow:0 0 0 2px #d6bb80,0 0 30px #d6bb8033; }
-@media(min-width:901px) and (min-height:551px) {
- .herbert-table .hb-scoreboard { position:absolute; top:110px; left:24px; right:auto; width:150px; margin:0; flex-direction:column; align-items:stretch; gap:12px; padding:14px; }
+@media(min-width:901px) and (min-height:621px) {
+ .herbert-table .hb-scoreboard { position:absolute; top:85px; left:24px; right:auto; width:150px; margin:0; flex-direction:column; align-items:stretch; gap:12px; padding:14px; }
  .herbert-table .hb-total { justify-content:space-between; }
-}
-@media(min-width:701px) and (min-height:551px) {
- .herbert-table { --hb-desktop-card:clamp(50px,min(16cqh,calc((100cqh - 210px)/4)),180px); }
 }
 @media(max-width:700px) {
  .hb-turn-timer { margin:0; gap:6px; font-size:10px; }
@@ -1027,20 +1028,75 @@
 .hb-under-card.is-red { color:#ab5260; }
 @media(max-width:700px) {
  .herbert-table .hb-board { grid-template-rows:auto minmax(62px,1fr) auto; gap:8px; }
- .herbert-table .hb-hand-wrap { --hb-card-h:clamp(44px,calc((100cqh - 330px)/4),84px); }
+ .herbert-table .hb-hand-wrap { --hb-card-h:clamp(44px,min(calc((100cqh - 330px)/4),21cqw),84px); }
  .herbert-table .hb-stacks { height:100%; max-height:100px; align-items:center; justify-content:center; }
  .herbert-table .hb-stack { height:100%; min-height:62px; max-height:100px; }
  .herbert-table .hb-controls { flex:none; }
- .herbert-table .hb-player { height:auto; }
+ .herbert-table .hb-player {
+   height:auto;
+   /* Reserve the same side space before the first penalty and after the last. */
+   padding-right: calc(max(44px, min(15cqw, 60px)) + 64px);
+   gap: 8px;
+ }
+ .herbert-table .hb-player-label { min-width: 0; width: min(22cqw, 80px); }
+ .herbert-table .hb-player-label strong { max-width: 100%; }
 }
 @media(max-width:700px) and (max-height:740px) {
  .herbert-table .hb-controls > p { display:none; }
  .herbert-table .hb-turn-timer > span { white-space:nowrap; max-width:none; }
 }
 .herbert-table .hb-controls .hb-actions:has(>.hb-call:only-child) { justify-content:flex-end; }
-@media(min-width:701px) and (min-height:551px) {
- .herbert-table .hb-board { row-gap:22px; }
- .herbert-table { --hb-desktop-card:clamp(50px,min(16cqh,calc((100cqh - 230px)/4)),180px); }
+@media (min-width: 701px), (max-height: 740px) {
+  /* The toolbar already announces the current player. */
+  .herbert-table .hb-turn-banner { display: none; }
+}
+@media (max-width: 700px) and (max-height: 740px) {
+  .herbert-table .hb-board { gap: 6px; grid-template-rows: auto minmax(0, 1fr) auto; }
+  .herbert-table .hb-stack .hb-card { min-height: 44px; }
+  .herbert-table .hb-stack { min-height: 0; }
+}
+@media (min-width: 560px) and (max-height: 620px) {
+  .herbert-table { padding: 5px 8px; gap: 3px; }
+  .herbert-table .hb-label, .herbert-table .hb-round-track,
+  .herbert-table .hb-controls > p { display: none; }
+  .herbert-table .hb-toolbar h2 { font-size: 14px; max-width: 35vw; }
+  .herbert-table .hb-scoreboard {
+    position: absolute; inset: 9px 60px auto auto; margin: 0; width: auto;
+    max-width: 49%; flex-direction: row; align-items: center; padding: 5px;
+    gap: 8px; font-size: 10px;
+  }
+  .herbert-table .hb-board {
+    container-type: size;
+    width: 100%;
+    grid-template-columns: 1fr minmax(104px, min(21%, 100% - 414px)) 1fr;
+    grid-template-rows: 1fr;
+    gap: 4px;
+  }
+  .herbert-table .hb-player {
+    grid-area: auto; padding: 0; height: auto; gap: 2px; min-width: 0;
+    flex-direction: column; justify-content: center;
+    --hb-wide-h: clamp(44px, min((100cqh - 27px) / 2, (38cqw - 75px) / 2.142), 92px);
+    padding-right: calc(max(44px, var(--hb-wide-h) * .714) + 64px);
+  }
+  .herbert-table .hb-hand-wrap { --hb-card-h: var(--hb-wide-h); }
+  .herbert-table .hb-hand { gap: 6px; }
+  .herbert-table .hb-hand .hb-card { width: 100%; height: 100%; }
+  .herbert-table .hb-player-label {
+    flex-direction: row; gap: 4px; width: 100%; align-items: center;
+    font-size: 10px; line-height: 14px;
+  }
+  .herbert-table .hb-stacks {
+    display: grid; grid-area: auto; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px; width: 100%; height: auto; max-height: none;
+  }
+  .herbert-table .hb-stack { width: 100%; min-width: 0; height: auto; max-width: 65px; aspect-ratio: auto; }
+  .herbert-table .hb-stack .hb-card { width: 100%; height: clamp(48px, min(60cqh, 12cqw), 90px); }
+  .herbert-table .hb-stack > span { margin-top: 3px; font-size: 9px; }
+  .herbert-table .hb-controls { min-height: 44px; gap: 4px; }
+  .herbert-table .hb-log { min-height: 12px; line-height: 12px; font-size: 10px; }
+}
+@media (min-width: 560px) and (max-height: 360px) {
+  .app-shell:has(.herbert-table) > .navigation { display: none; }
 }
 .hb-final-notice { position:fixed; inset:0; z-index:90; display:grid; place-items:center; padding:24px; background:#0b171be8; pointer-events:none; }
 .hb-final-notice>div { max-width:540px; text-align:center; color:#f0dfb8; animation:hb-final-enter .25s ease-out; }
